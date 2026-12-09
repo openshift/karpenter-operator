@@ -3,6 +3,7 @@ package operator
 import (
 	"context"
 	"fmt"
+	"time"
 
 	openshiftkarpenterv1 "github.com/openshift/karpenter-operator/api/karpenter/v1"
 	openshiftkarpenterv1alpha1 "github.com/openshift/karpenter-operator/api/karpenter/v1alpha1"
@@ -34,6 +35,12 @@ import (
 	karpenterv1 "sigs.k8s.io/karpenter/pkg/apis/v1"
 
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
+)
+
+const (
+	leaderLeaseDuration time.Duration = 60 * time.Second
+	leaderRenewDeadline time.Duration = 40 * time.Second
+	leaderRetryPeriod   time.Duration = 15 * time.Second
 )
 
 var scheme = runtime.NewScheme()
@@ -200,26 +207,42 @@ func runClusterOperatorReporter(ctx context.Context, mgr ctrl.Manager, opts Opti
 }
 
 func newManager(restCfg *rest.Config, opts Options) (ctrl.Manager, error) {
-	metrics, err := metricsServerOptions(opts)
+	managerOpts, err := newManagerOptions(opts)
 	if err != nil {
 		return nil, err
 	}
-	mgr, err := ctrl.NewManager(restCfg, ctrl.Options{
+	mgr, err := ctrl.NewManager(restCfg, managerOpts)
+	if err != nil {
+		return nil, fmt.Errorf("creating manager: %w", err)
+	}
+	return mgr, nil
+}
+
+func newManagerOptions(opts Options) (ctrl.Options, error) {
+	metrics, err := metricsServerOptions(opts)
+	if err != nil {
+		return ctrl.Options{}, err
+	}
+
+	// Match the embedded HyperShift operator's timings for the shared Lease.
+	// Leave release on cancel disabled: client-go can also release after a
+	// failed renewal, before the manager has stopped the controllers.
+	return ctrl.Options{
 		Scheme: scheme,
 		Cache: cache.Options{
 			DefaultNamespaces: map[string]cache.Config{
 				opts.Namespace: {},
 			},
 		},
-		Metrics:                metrics,
-		HealthProbeBindAddress: opts.ProbeAddr,
-		LeaderElection:         opts.LeaderElect,
-		LeaderElectionID:       "karpenter-operator.openshift.io",
-	})
-	if err != nil {
-		return nil, fmt.Errorf("creating manager: %w", err)
-	}
-	return mgr, nil
+		Metrics:                    metrics,
+		HealthProbeBindAddress:     opts.ProbeAddr,
+		LeaderElection:             opts.LeaderElect,
+		LeaderElectionID:           "karpenter-operator.openshift.io",
+		LeaderElectionResourceLock: "leases",
+		LeaseDuration:              new(leaderLeaseDuration),
+		RenewDeadline:              new(leaderRenewDeadline),
+		RetryPeriod:                new(leaderRetryPeriod),
+	}, nil
 }
 
 func startManager(ctx context.Context, mgr ctrl.Manager, namespace string) error {
