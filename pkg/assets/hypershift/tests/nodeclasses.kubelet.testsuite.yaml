@@ -7,6 +7,13 @@ targets:
   version: v1alpha1
 tests:
   onCreate:
+  # --- kubelet presence validation ---
+  - name: When kubelet is empty, it should fail
+    initial: |
+      spec:
+        kubelet: {}
+    expectedError: "should have at least 1 properties"
+
   # --- maxPods validation ---
   - name: When kubelet maxPods is 0, it should fail
     initial: |
