@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/openshift/karpenter-operator/pkg/controllers"
 
@@ -56,6 +57,44 @@ func TestIsPlatformSupported(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := isPlatformSupported(tc.managementCluster, tc.platform); got != tc.want {
 				t.Errorf("isPlatformSupported(%t, %q) = %t, want %t", tc.managementCluster, tc.platform, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestManagerLeaderElectionOptions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		opts Options
+		want bool
+	}{
+		"When leader election is not requested, it should stay disabled": {
+			want: false,
+		},
+		"When leader election is requested, it should use the shared operator Lease": {
+			opts: Options{LeaderElect: true, Namespace: "openshift-karpenter"},
+			want: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := newManagerOptions(tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.LeaderElection != tc.want {
+				t.Errorf("LeaderElection = %t, want %t", got.LeaderElection, tc.want)
+			}
+			if got.LeaderElectionResourceLock != "leases" || got.LeaderElectionID != "karpenter-operator.openshift.io" {
+				t.Errorf("expected the shared Lease, got %q %q", got.LeaderElectionResourceLock, got.LeaderElectionID)
+			}
+			if got.LeaderElectionNamespace != "" || got.LeaderElectionConfig != nil {
+				t.Error("expected the Lease to use the pod namespace and manager config")
+			}
+			lease, renew, retry := ptr.Deref(got.LeaseDuration, 0), ptr.Deref(got.RenewDeadline, 0), ptr.Deref(got.RetryPeriod, 0)
+			if lease != 60*time.Second || renew != 40*time.Second || retry != 15*time.Second {
+				t.Errorf("leader election lease/renew/retry = %s/%s/%s, want 60s/40s/15s", lease, renew, retry)
+			}
+			if got.LeaderElectionReleaseOnCancel {
+				t.Error("expected release on cancel to stay disabled")
 			}
 		})
 	}
