@@ -399,11 +399,11 @@ func newUserDataSecret(userData string, marketplaceImage *azurekarpenterv1beta1.
 				openshiftkarpenterv1.ManagedByKarpenterLabel: "true",
 			},
 			Annotations: map[string]string{
-				openshiftkarpenterv1.TokenSecretNodePoolAnnotation:    hcpNamespace + "/default-karpenter",
-				"hypershift.openshift.io/azure-marketplace-publisher": marketplaceImage.Publisher,
-				"hypershift.openshift.io/azure-marketplace-offer":     marketplaceImage.Offer,
-				"hypershift.openshift.io/azure-marketplace-sku":       marketplaceImage.SKU,
-				"hypershift.openshift.io/azure-marketplace-version":   marketplaceImage.Version,
+				openshiftkarpenterv1.TokenSecretNodePoolAnnotation: hcpNamespace + "/default-karpenter",
+				"azure-marketplace-image-urn.karpenter.hypershift.openshift.io/amd64": marketplaceImage.Publisher + ":" +
+					marketplaceImage.Offer + ":" +
+					marketplaceImage.SKU + ":" +
+					marketplaceImage.Version,
 			},
 		},
 		Data: map[string][]byte{"value": []byte(userData)},
