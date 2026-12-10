@@ -18,12 +18,7 @@ import (
 // defaultOSDiskSizeGiB matches the OS disk size of HyperShift NodePools created with the HCP CLI.
 const defaultOSDiskSizeGiB int32 = 120
 
-const (
-	marketplacePublisherAnnotation = "hypershift.openshift.io/azure-marketplace-publisher"
-	marketplaceOfferAnnotation     = "hypershift.openshift.io/azure-marketplace-offer"
-	marketplaceSKUAnnotation       = "hypershift.openshift.io/azure-marketplace-sku"
-	marketplaceVersionAnnotation   = "hypershift.openshift.io/azure-marketplace-version"
-)
+const marketplaceImageAMD64URNAnnotation = "azure-marketplace-image-urn.karpenter.hypershift.openshift.io/amd64"
 
 // aksNodeClassSpec returns the AKSNodeClass spec for an OpenShiftAzureNodeClass.
 // The Marketplace image and user data are left unset; they come from the ignition pipeline.
@@ -70,25 +65,12 @@ func reconcileAKSNodeClassRelease(desired *azurekarpenterv1beta1.AKSNodeClassSpe
 	return nil
 }
 
-// marketplaceImagesFromUserDataSecret returns the Azure Marketplace image URN from the annotations of the user data Secret.
-// Only the unsuffixed amd64 keys are read; further image metadata changes are tracked in AUTOSCALE-1084.
+// marketplaceImagesFromUserDataSecret returns the amd64 Azure Marketplace image URN from the user data Secret.
 func marketplaceImagesFromUserDataSecret(secret *corev1.Secret) ([]string, error) {
-	for _, annotation := range []string{
-		marketplacePublisherAnnotation,
-		marketplaceOfferAnnotation,
-		marketplaceSKUAnnotation,
-		marketplaceVersionAnnotation,
-	} {
-		if secret.Annotations[annotation] == "" {
-			return nil, fmt.Errorf("user data secret %s/%s has missing or empty annotation %q", secret.Namespace, secret.Name, annotation)
-		}
+	urn := secret.Annotations[marketplaceImageAMD64URNAnnotation]
+	if urn == "" {
+		return nil, fmt.Errorf("user data secret %s/%s has missing or empty annotation %q", secret.Namespace, secret.Name, marketplaceImageAMD64URNAnnotation)
 	}
 
-	// TODO(LucasAndFlores): This formatting should be removed after we merge AUTOSCALE-1084 in hypershift.
-	return []string{fmt.Sprintf("%s:%s:%s:%s",
-		secret.Annotations[marketplacePublisherAnnotation],
-		secret.Annotations[marketplaceOfferAnnotation],
-		secret.Annotations[marketplaceSKUAnnotation],
-		secret.Annotations[marketplaceVersionAnnotation],
-	)}, nil
+	return []string{urn}, nil
 }
