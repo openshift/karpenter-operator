@@ -124,6 +124,16 @@ spec:
                             Valid Range: Minimum value of 125. Maximum value of 1000.
                           format: int64
                           type: integer
+                        volumeInitializationRate:
+                          description: |-
+                            volumeInitializationRate specifies the rate, in MiB/s, at which the EBS volume is
+                            initialized by downloading snapshot blocks from Amazon S3. Only allowed if
+                            snapshotID is set; it then ensures the volume initializes at a predictable rate.
+                            Valid Range: Minimum value of 100. Maximum value of 300.
+                          format: int32
+                          maximum: 300
+                          minimum: 100
+                          type: integer
                         volumeSizeGiB:
                           description: |-
                             volumeSizeGiB is the size of the volume in GiB. You must specify either a snapshot ID or
@@ -158,6 +168,9 @@ spec:
                       x-kubernetes-validations:
                       - message: snapshotID or volumeSizeGiB must be defined
                         rule: has(self.snapshotID) || has(self.volumeSizeGiB)
+                      - message: snapshotID must be set when volumeInitializationRate
+                          is set
+                        rule: '!has(self.volumeInitializationRate) || has(self.snapshotID)'
                     rootVolume:
                       description: |-
                         rootVolume indicates whether this device is mounted as kubelet root dir. You can
@@ -681,6 +694,10 @@ spec:
                       maxLength: 256
                       minLength: 1
                       type: string
+                    interruptible:
+                      description: interruptible indicates whether the capacity reservation
+                        is interruptible.
+                      type: boolean
                     ownerID:
                       description: ownerID is the ID of the AWS account that owns
                         the capacity reservation.

@@ -92,8 +92,10 @@ func TestEC2NodeClassSpec(t *testing.T) {
 					{
 						DeviceName: "xvdh",
 						EBS: openshiftkarpenterv1.BlockDevice{
-							Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
-							VolumeSizeGiB: 20,
+							Encrypted:                openshiftkarpenterv1.EncryptionStateEncrypted,
+							SnapshotID:               "snap-0123456789abcdef0",
+							VolumeSizeGiB:            20,
+							VolumeInitializationRate: new(int32(100)),
 						},
 					},
 				},
@@ -134,8 +136,10 @@ func TestEC2NodeClassSpec(t *testing.T) {
 					{
 						DeviceName: new("xvdh"),
 						EBS: &awskarpenterv1.BlockDevice{
-							Encrypted:  new(true),
-							VolumeSize: new(resource.MustParse("20Gi")),
+							Encrypted:                new(true),
+							SnapshotID:               new("snap-0123456789abcdef0"),
+							VolumeSize:               new(resource.MustParse("20Gi")),
+							VolumeInitializationRate: new(int32(100)),
 						},
 					},
 				},
@@ -149,6 +153,45 @@ func TestEC2NodeClassSpec(t *testing.T) {
 					HTTPProtocolIPv6:        new("disabled"),
 					HTTPPutResponseHopLimit: new(int64(1)),
 					HTTPTokens:              new("required"),
+				},
+			},
+		},
+		"When a blockDeviceMapping sets volumeInitializationRate with snapshotID, it should pass it through": {
+			spec: openshiftkarpenterv1.OpenshiftEC2NodeClassSpec{
+				BlockDeviceMappings: []openshiftkarpenterv1.BlockDeviceMapping{
+					{
+						DeviceName: "xvdh",
+						EBS: openshiftkarpenterv1.BlockDevice{
+							SnapshotID:               "snap-0123456789abcdef0",
+							VolumeInitializationRate: new(int32(300)),
+						},
+					},
+				},
+			},
+			expectedSpec: awskarpenterv1.EC2NodeClassSpec{
+				SubnetSelectorTerms: []awskarpenterv1.SubnetSelectorTerm{
+					{
+						Tags: map[string]string{
+							"kubernetes.io/role/internal-elb":                    "1",
+							fmt.Sprintf("kubernetes.io/cluster/%s", testInfraID): "*",
+						},
+					},
+				},
+				SecurityGroupSelectorTerms: []awskarpenterv1.SecurityGroupSelectorTerm{
+					{
+						Tags: map[string]string{
+							"karpenter.sh/discovery": testInfraID,
+						},
+					},
+				},
+				BlockDeviceMappings: []*awskarpenterv1.BlockDeviceMapping{
+					{
+						DeviceName: new("xvdh"),
+						EBS: &awskarpenterv1.BlockDevice{
+							SnapshotID:               new("snap-0123456789abcdef0"),
+							VolumeInitializationRate: new(int32(300)),
+						},
+					},
 				},
 			},
 		},
