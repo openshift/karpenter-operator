@@ -410,6 +410,7 @@ type BlockDeviceMapping struct {
 	RootVolume RootVolumeDesignation `json:"rootVolume,omitempty"`
 }
 
+// +kubebuilder:validation:XValidation:message="snapshotID must be set when volumeInitializationRate is set",rule="!has(self.volumeInitializationRate) || has(self.snapshotID)"
 // +kubebuilder:validation:MinProperties=1
 type BlockDevice struct {
 	// deleteOnTermination indicates whether the EBS volume is deleted on instance termination.
@@ -460,6 +461,15 @@ type BlockDevice struct {
 	// Valid Range: Minimum value of 125. Maximum value of 1000.
 	// +optional
 	Throughput *int64 `json:"throughput,omitempty"`
+
+	// volumeInitializationRate specifies the rate, in MiB/s, at which the EBS volume is
+	// initialized by downloading snapshot blocks from Amazon S3. Only allowed if
+	// snapshotID is set; it then ensures the volume initializes at a predictable rate.
+	// Valid Range: Minimum value of 100. Maximum value of 300.
+	// +optional
+	// +kubebuilder:validation:Minimum=100
+	// +kubebuilder:validation:Maximum=300
+	VolumeInitializationRate *int32 `json:"volumeInitializationRate,omitempty"`
 
 	// volumeSizeGiB is the size of the volume in GiB. You must specify either a snapshot ID or
 	// a volume size. The following are the supported volume sizes for each volume type:
@@ -594,6 +604,9 @@ type CapacityReservation struct {
 	// state is the state of the capacity reservation.
 	// +optional
 	State CapacityReservationState `json:"state,omitempty"`
+	// interruptible indicates whether the capacity reservation is interruptible.
+	// +optional
+	Interruptible bool `json:"interruptible"`
 }
 
 // CapacityReservationType is the type of capacity reservation.

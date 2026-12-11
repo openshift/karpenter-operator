@@ -236,6 +236,73 @@ tests:
           ebs:
             snapshotID: snap-0123456789abcdef0
 
+  - name: When EBS sets volumeInitializationRate without snapshotID, it should fail
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        subnetSelectorTerms:
+        - tags:
+            env: test
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+        blockDeviceMappings:
+        - deviceName: /dev/xvda
+          ebs:
+            volumeSizeGiB: 120
+            volumeInitializationRate: 100
+    expectedError: "snapshotID must be set when volumeInitializationRate is set"
+
+  - name: When EBS sets volumeInitializationRate with snapshotID, it should pass
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        subnetSelectorTerms:
+        - tags:
+            env: test
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+        blockDeviceMappings:
+        - deviceName: /dev/xvda
+          ebs:
+            snapshotID: snap-0123456789abcdef0
+            volumeInitializationRate: 100
+
+  - name: When volumeInitializationRate is below 100, it should fail
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        subnetSelectorTerms:
+        - tags:
+            env: test
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+        blockDeviceMappings:
+        - deviceName: /dev/xvda
+          ebs:
+            snapshotID: snap-0123456789abcdef0
+            volumeInitializationRate: 99
+    expectedError: "volumeInitializationRate"
+
+  - name: When volumeInitializationRate is above 300, it should fail
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        subnetSelectorTerms:
+        - tags:
+            env: test
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+        blockDeviceMappings:
+        - deviceName: /dev/xvda
+          ebs:
+            snapshotID: snap-0123456789abcdef0
+            volumeInitializationRate: 301
+    expectedError: "volumeInitializationRate"
+
   # --- Version validation ---
   - name: When version is invalid format, it should fail
     initial: |
@@ -401,3 +468,42 @@ tests:
         blockDeviceMappings:
         - deviceName: /dev/xvda
     expectedError: "ebs: Required value"
+
+  # --- CapacityReservations status ---
+  - name: When status reports a capacity reservation, interruptible round-trips
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+    updated: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+      status:
+        capacityReservations:
+        - availabilityZone: us-east-1a
+          id: cr-0123456789abcdef0
+          instanceMatchCriteria: Open
+          instanceType: m5.large
+          ownerID: "123456789012"
+          interruptible: true
+          state: Active
+    expected: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec:
+        securityGroupSelectorTerms:
+        - id: sg-0123456789abcdef0
+      status:
+        capacityReservations:
+        - availabilityZone: us-east-1a
+          id: cr-0123456789abcdef0
+          instanceMatchCriteria: Open
+          instanceType: m5.large
+          ownerID: "123456789012"
+          interruptible: true
+          state: Active
