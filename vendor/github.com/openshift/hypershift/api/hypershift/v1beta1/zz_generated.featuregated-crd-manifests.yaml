@@ -216,8 +216,6 @@ hostedclusters.hypershift.openshift.io:
   - GCPPlatform
   - HCPEtcdBackup
   - HCPUserFacingOperatorLogs
-  - HyperShiftOnlyDynamicResourceAllocation
-  - ImageStreamImportMode
   - IngressComponentRouteLabels
   - IngressControllerLBSecurityGroupsAWS
   - KMSEncryption
@@ -299,8 +297,6 @@ hostedcontrolplanes.hypershift.openshift.io:
   - GCPPlatform
   - HCPEtcdBackup
   - HCPUserFacingOperatorLogs
-  - HyperShiftOnlyDynamicResourceAllocation
-  - ImageStreamImportMode
   - IngressComponentRouteLabels
   - IngressControllerLBSecurityGroupsAWS
   - KMSEncryption

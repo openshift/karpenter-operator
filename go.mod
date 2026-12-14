@@ -10,9 +10,9 @@ require (
 	github.com/aws/karpenter-provider-aws v0.0.0
 	github.com/onsi/ginkgo/v2 v2.33.1
 	github.com/onsi/gomega v1.44.0
-	github.com/openshift/api v0.0.0-20261120191000-0e5fe796a10f
+	github.com/openshift/api v0.0.0-20261209011803-933acd433154
 	github.com/openshift/client-go v0.0.0-20261117110410-e591d492769c
-	github.com/openshift/hypershift/api v0.0.0-20261120145530-bd0b0d552ba5
+	github.com/openshift/hypershift/api v0.0.0-20261214085544-2eb1bc7dada9
 	github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring v0.94.1
 	github.com/prometheus-operator/prometheus-operator/pkg/client v0.94.1
 	github.com/prometheus/client_golang v1.25.0
