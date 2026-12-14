@@ -12,6 +12,7 @@ import (
 	nodeclassvap "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/vap"
 	"github.com/openshift/karpenter-operator/pkg/hypershift"
 
+	configv1 "github.com/openshift/api/config/v1"
 	hyperv1beta1 "github.com/openshift/hypershift/api/hypershift/v1beta1"
 
 	awskarpenterapis "github.com/aws/karpenter-provider-aws/pkg/apis"
@@ -91,6 +92,7 @@ func (hcpEC2NodeClassProvider) NewControllers(mgr ctrl.Manager, hostedCluster cl
 func ec2NodeClassVAPConfig(hostedCluster cluster.Cluster, namespace string) *nodeclassvap.ControllerConfig {
 	return &nodeclassvap.ControllerConfig{
 		HostedCluster: hostedCluster,
+		Platform:      configv1.AWSPlatformType,
 		PolicyName:    ec2NodeClassVAPName,
 		PolicySpec: admissionv1.ValidatingAdmissionPolicySpec{
 			MatchConstraints: &admissionv1.MatchResources{

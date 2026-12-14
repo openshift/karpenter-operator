@@ -7,6 +7,8 @@ import (
 	azurenodeclass "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/azure"
 	nodeclassvap "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/vap"
 
+	configv1 "github.com/openshift/api/config/v1"
+
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -69,6 +71,7 @@ func (hcpAzureNodeClassProvider) NewControllers(mgr ctrl.Manager, hostedCluster 
 		azurenodeclass.NewNodeClassController(hostedCluster, namespace),
 		nodeclassvap.NewController(mgr, &nodeclassvap.ControllerConfig{
 			HostedCluster: hostedCluster,
+			Platform:      configv1.AzurePlatformType,
 			PolicyName:    aksNodeClassVAPName,
 			PolicySpec: admissionv1.ValidatingAdmissionPolicySpec{
 				MatchConstraints: &admissionv1.MatchResources{

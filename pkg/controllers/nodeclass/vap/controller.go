@@ -4,6 +4,11 @@ import (
 	"context"
 	"fmt"
 
+	nodeclassapply "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/apply"
+	"github.com/openshift/karpenter-operator/pkg/fieldmanager"
+
+	configv1 "github.com/openshift/api/config/v1"
+
 	admissionv1 "k8s.io/api/admissionregistration/v1"
 	"k8s.io/client-go/util/workqueue"
 
@@ -29,6 +34,7 @@ var excludeHCCOUserCondition = admissionv1.MatchCondition{
 // ControllerConfig configures a provider's NodeClass admission policy.
 type ControllerConfig struct {
 	HostedCluster cluster.Cluster
+	Platform      configv1.PlatformType
 	PolicyName    string
 	// PolicySpec is the provider-specific policy. The controller adds the condition that
 	// exempts the hosted cluster config user.
@@ -131,6 +137,14 @@ func (c *Controller) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 
 	policy := &admissionv1.ValidatingAdmissionPolicy{}
 	policy.Name = c.config.PolicyName
+	binding := &admissionv1.ValidatingAdmissionPolicyBinding{}
+	binding.Name = c.config.BindingName
+	// For now, only Azure uses SSA for the policy and binding.
+	// TODO(maxcao13): Switch AWS to SSA and remove the CreateOrUpdate path (AUTOSCALE-1049).
+	if c.config.Platform == configv1.AzurePlatformType {
+		return ctrl.Result{}, c.applyPolicyAndBinding(ctx, policy, binding)
+	}
+
 	op, err := controllerutil.CreateOrUpdate(ctx, c.hostedClient, policy, func() error {
 		policy.Spec = c.policySpec()
 		return nil
@@ -144,10 +158,8 @@ func (c *Controller) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 		ctrl.LoggerFrom(ctx).Info("Created ValidatingAdmissionPolicy", "policy", c.config.PolicyName)
 	}
 
-	binding := &admissionv1.ValidatingAdmissionPolicyBinding{}
-	binding.Name = c.config.BindingName
 	op, err = controllerutil.CreateOrUpdate(ctx, c.hostedClient, binding, func() error {
-		binding.Spec = *c.config.BindingSpec.DeepCopy()
+		binding.Spec = c.bindingSpec()
 		return nil
 	})
 	if err != nil {
@@ -162,8 +174,32 @@ func (c *Controller) Reconcile(ctx context.Context, _ ctrl.Request) (ctrl.Result
 	return ctrl.Result{}, nil
 }
 
+func (c *Controller) applyPolicyAndBinding(ctx context.Context, policy *admissionv1.ValidatingAdmissionPolicy, binding *admissionv1.ValidatingAdmissionPolicyBinding) error {
+	policySpec := c.policySpec()
+	if err := c.applySpec(ctx, policy, &policySpec); err != nil {
+		return fmt.Errorf("reconciling validating admission policy %s: %w", policy.Name, err)
+	}
+	bindingSpec := c.bindingSpec()
+	if err := c.applySpec(ctx, binding, &bindingSpec); err != nil {
+		return fmt.Errorf("reconciling validating admission policy binding %s: %w", binding.Name, err)
+	}
+	return nil
+}
+
+func (c *Controller) applySpec(ctx context.Context, obj client.Object, spec any) error {
+	u, err := nodeclassapply.SpecObject(c.hostedClient, obj, spec)
+	if err != nil {
+		return err
+	}
+	return c.hostedClient.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(fieldmanager.KarpenterOperator), client.ForceOwnership)
+}
+
 func (c *Controller) policySpec() admissionv1.ValidatingAdmissionPolicySpec {
 	spec := *c.config.PolicySpec.DeepCopy()
 	spec.MatchConditions = append(spec.MatchConditions, excludeHCCOUserCondition)
 	return spec
+}
+
+func (c *Controller) bindingSpec() admissionv1.ValidatingAdmissionPolicyBindingSpec {
+	return *c.config.BindingSpec.DeepCopy()
 }

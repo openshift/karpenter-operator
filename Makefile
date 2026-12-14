@@ -102,6 +102,8 @@ ENVTEST_OCP_INDEX ?= https://raw.githubusercontent.com/openshift/api/master/envt
 SCHEMA_TEST_K8S_VERSIONS ?= 1.35.1 1.36.2 1.37.1
 ENVTEST_ASSETS_DIR ?= $(LOCALBIN)/envtest
 
+envtest-assets = $(SETUP_ENVTEST) use $(1) --index $(ENVTEST_OCP_INDEX) --bin-dir $(ENVTEST_ASSETS_DIR) -p path
+
 .PHONY: update
 update: fmt generate manifests lint-fix manifest-diff-sync
 
@@ -154,12 +156,18 @@ verify-git-clean: deps api-deps
 test: ## Run unit tests.
 	go test ./pkg/... ./test/schema/runner/... -count=1
 
+.PHONY: test-ssa
+test-ssa: $(SETUP_ENVTEST) ## Run server-side apply tests against an OpenShift kube-apiserver.
+	@assets="$$( $(call envtest-assets,$(firstword $(SCHEMA_TEST_K8S_VERSIONS))) )" && \
+		KUBEBUILDER_ASSETS="$$assets" go test -tags envtest ./test/ssa -count=1 -v
+
 .PHONY: test-schema
 test-schema: $(SETUP_ENVTEST) ## Run NodeClass CRD schema tests against OpenShift kube-apiserver versions.
 	@failed=""; \
 	for version in $(SCHEMA_TEST_K8S_VERSIONS); do \
 		echo "==> Running schema tests against kube-apiserver $$version"; \
-		KUBEBUILDER_ASSETS="$$($(SETUP_ENVTEST) use $$version --index $(ENVTEST_OCP_INDEX) --bin-dir $(ENVTEST_ASSETS_DIR) -p path)" \
+		assets="$$( $(call envtest-assets,$$version) )" && \
+		KUBEBUILDER_ASSETS="$$assets" \
 			SCHEMA_TEST_K8S_VERSION="$$version" \
 			go test -tags envtest ./test/schema -count=1 -timeout 30m -v \
 			$(if $(ARTIFACT_DIR),--ginkgo.junit-report="$(ARTIFACT_DIR)/junit_schema_$$version.xml") \
