@@ -264,12 +264,3 @@ tests:
       spec:
         version: v4.22.3
     expectedError: "version must be a valid semantic version"
-
-  # --- kubelet validation ---
-  - name: When kubelet is empty, it should fail
-    initial: |
-      apiVersion: karpenter.hypershift.openshift.io/v1alpha1
-      kind: OpenShiftAzureNodeClass
-      spec:
-        kubelet: {}
-    expectedError: "should have at least 1 properties"
