@@ -45,7 +45,8 @@ func (p hcpAzureNodeClassProvider) DefaultNodeClass(_ string) (client.Object, co
 			"app.kubernetes.io/managed-by": "karpenter-operator",
 		}
 		nodeClass.Spec = openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{
-			VNETSubnetID: p.vnetSubnetID,
+			VNETSubnetID:  p.vnetSubnetID,
+			OSDiskSizeGiB: azurenodeclass.DefaultOSDiskSizeGiB,
 		}
 
 		return nil

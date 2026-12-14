@@ -21,13 +21,13 @@ import (
 	"github.com/samber/lo"
 )
 
-// defaultRootVolumeSize is 120Gi because HCP NodePools provisioned with HCP CLI are set with 120Gi root volume by default.
+// DefaultRootVolumeSizeGiB matches the root volume size of HCP NodePools provisioned with the HCP CLI.
 // https://github.com/openshift/hypershift/blob/8be1d9c6f8f79106444e48f2b7d0069b942ba0d7/cmd/nodepool/aws/create.go#L30
-const defaultRootVolumeSize = "120Gi"
+const DefaultRootVolumeSizeGiB int64 = 120
 
-// ec2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
+// EC2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
 // The AMIs and user data are left unset; they come from the ignition pipeline.
-func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
+func EC2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
 	spec := awskarpenterv1.EC2NodeClassSpec{
 		AMIFamily:                        new("Custom"),
 		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(nodeClass.Spec),
@@ -55,7 +55,7 @@ func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.Opens
 		spec.BlockDeviceMappings = []*awskarpenterv1.BlockDeviceMapping{{
 			DeviceName: new("/dev/xvda"),
 			EBS: &awskarpenterv1.BlockDevice{
-				VolumeSize: new(resource.MustParse(defaultRootVolumeSize)),
+				VolumeSize: new(resource.MustParse(fmt.Sprintf("%dGi", DefaultRootVolumeSizeGiB))),
 				VolumeType: new("gp3"),
 				Encrypted:  new(true),
 			},

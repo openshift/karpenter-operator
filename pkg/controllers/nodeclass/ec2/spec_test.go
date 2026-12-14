@@ -671,7 +671,7 @@ func TestEC2NodeClassSpec(t *testing.T) {
 			openshiftEC2NodeClass := &openshiftkarpenterv1.OpenshiftEC2NodeClass{
 				Spec: tc.spec,
 			}
-			got := ec2NodeClassSpec(context.Background(), openshiftEC2NodeClass, tc.hcp)
+			got := EC2NodeClassSpec(context.Background(), openshiftEC2NodeClass, tc.hcp)
 
 			// Verify fields that are the same regardless of the OpenshiftEC2NodeClass spec.
 			tc.expectedSpec.AMIFamily = new("Custom")

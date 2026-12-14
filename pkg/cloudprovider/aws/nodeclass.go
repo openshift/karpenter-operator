@@ -61,6 +61,14 @@ func (hcpEC2NodeClassProvider) DefaultNodeClass(infraID string) (client.Object, 
 					Tags: ec2nodeclass.DefaultSecurityGroupSelectorTags(infraID),
 				},
 			},
+			BlockDeviceMappings: []openshiftkarpenterv1.BlockDeviceMapping{{
+				DeviceName: "/dev/xvda",
+				EBS: openshiftkarpenterv1.BlockDevice{
+					VolumeSizeGiB: ec2nodeclass.DefaultRootVolumeSizeGiB,
+					VolumeType:    openshiftkarpenterv1.VolumeTypeGP3,
+					Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
+				},
+			}},
 		}
 		return nil
 	}

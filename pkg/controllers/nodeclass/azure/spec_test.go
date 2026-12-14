@@ -25,6 +25,13 @@ func TestAKSNodeClassSpec(t *testing.T) {
 				OSDiskSizeGB: new(int32(120)),
 			},
 		},
+		"When the OS disk size is explicitly set to the platform default, it should produce the same AKSNodeClass": {
+			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{OSDiskSizeGiB: DefaultOSDiskSizeGiB},
+			want: azurekarpenterv1beta1.AKSNodeClassSpec{
+				ImageFamily:  new("Ubuntu"),
+				OSDiskSizeGB: new(int32(120)),
+			},
+		},
 		"When all fields are set, it should map each of them to the AKSNodeClass": {
 			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{
 				VNETSubnetID:  "/subscriptions/0a8b5c3e-6f1d-4b2a-9c7e-2d4f8a1b3c5e/resourceGroups/example-rg/providers/Microsoft.Network/virtualNetworks/example-vnet/subnets/example-subnet",

@@ -1,11 +1,13 @@
 package aws
 
 import (
+	"context"
 	"testing"
 
 	. "github.com/onsi/gomega"
 
 	openshiftkarpenterv1 "github.com/openshift/karpenter-operator/api/karpenter/v1"
+	ec2nodeclass "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/ec2"
 	nodeclassvap "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/vap"
 	testfake "github.com/openshift/karpenter-operator/test/pkg/fake"
 
@@ -46,6 +48,28 @@ func TestDefaultNodeClass(t *testing.T) {
 	g.Expect(nodeClass.Spec.SecurityGroupSelectorTerms).To(Equal([]openshiftkarpenterv1.SecurityGroupSelectorTerm{{
 		Tags: map[string]string{"karpenter.sh/discovery": "test-infra"},
 	}}))
+	g.Expect(nodeClass.Spec.BlockDeviceMappings).To(Equal([]openshiftkarpenterv1.BlockDeviceMapping{{
+		DeviceName: "/dev/xvda",
+		EBS: openshiftkarpenterv1.BlockDevice{
+			VolumeSizeGiB: 120,
+			VolumeType:    openshiftkarpenterv1.VolumeTypeGP3,
+			Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
+		},
+	}}))
+}
+
+func TestDefaultNodeClassTranslationParity(t *testing.T) {
+	g := NewWithT(t)
+	object, mutate, err := (hcpEC2NodeClassProvider{}).DefaultNodeClass("test-infra")
+	g.Expect(err).NotTo(HaveOccurred())
+	g.Expect(mutate()).To(Succeed())
+
+	hcp := &hyperv1beta1.HostedControlPlane{
+		Spec: hyperv1beta1.HostedControlPlaneSpec{InfraID: "test-infra"},
+	}
+	implicit := ec2nodeclass.EC2NodeClassSpec(context.Background(), &openshiftkarpenterv1.OpenshiftEC2NodeClass{}, hcp)
+	actual := ec2nodeclass.EC2NodeClassSpec(context.Background(), object.(*openshiftkarpenterv1.OpenshiftEC2NodeClass), hcp)
+	g.Expect(actual).To(Equal(implicit))
 }
 
 func TestNodeClassVAPController(t *testing.T) {
