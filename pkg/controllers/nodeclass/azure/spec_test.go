@@ -26,7 +26,7 @@ func TestAKSNodeClassSpec(t *testing.T) {
 			},
 		},
 		"When the OS disk size is explicitly set to the platform default, it should produce the same AKSNodeClass": {
-			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{OSDiskSizeGiB: DefaultOSDiskSizeGiB},
+			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{OSDiskSizeGiB: defaultOSDiskSizeGiB},
 			want: azurekarpenterv1beta1.AKSNodeClassSpec{
 				ImageFamily:  new("Ubuntu"),
 				OSDiskSizeGB: new(int32(120)),
@@ -83,7 +83,9 @@ func TestAKSNodeClassSpec(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			g := NewWithT(t)
-			got := aksNodeClassSpec(tc.spec)
+			nodeClass := &openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass{Spec: tc.spec}
+			got := aksNodeClassSpec(nodeClass)
+			g.Expect(nodeClass.Spec).To(Equal(tc.spec))
 			g.Expect(got).To(Equal(tc.want))
 		})
 	}
@@ -244,7 +246,7 @@ func TestReconcileAKSNodeClassReleaseUpgradePreservation(t *testing.T) {
 			nodeClass := newNodeClass()
 			nodeClass.Spec.Version = tc.version
 
-			got := aksNodeClassSpec(nodeClass.Spec)
+			got := aksNodeClassSpec(nodeClass)
 			err := reconcileAKSNodeClassRelease(&got, tc.current, nodeClass, tc.hcp, userDataSecret)
 			if tc.wantError {
 				g.Expect(err).To(MatchError(ContainSubstring("hypershift.openshift.io/azure-marketplace-sku")))

@@ -1,7 +1,6 @@
 package azurenodeclass
 
 import (
-	"cmp"
 	"fmt"
 
 	openshiftkarpenterv1alpha1 "github.com/openshift/karpenter-operator/api/karpenter/v1alpha1"
@@ -15,8 +14,8 @@ import (
 	"github.com/samber/lo"
 )
 
-// DefaultOSDiskSizeGiB matches the OS disk size of HyperShift NodePools created with the HCP CLI.
-const DefaultOSDiskSizeGiB int32 = 120
+// defaultOSDiskSizeGiB matches the OS disk size of HyperShift NodePools created with the HCP CLI.
+const defaultOSDiskSizeGiB int32 = 120
 
 const (
 	marketplacePublisherAnnotation = "hypershift.openshift.io/azure-marketplace-publisher"
@@ -25,9 +24,20 @@ const (
 	marketplaceVersionAnnotation   = "hypershift.openshift.io/azure-marketplace-version"
 )
 
+// SetDefaults fills in the values applied when an OpenShiftAzureNodeClass leaves them unset.
+func SetDefaults(nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass) {
+	if nodeClass.Spec.OSDiskSizeGiB == 0 {
+		nodeClass.Spec.OSDiskSizeGiB = defaultOSDiskSizeGiB
+	}
+}
+
 // aksNodeClassSpec returns the AKSNodeClass spec for an OpenShiftAzureNodeClass.
 // The Marketplace image and user data are left unset; they come from the ignition pipeline.
-func aksNodeClassSpec(spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec) azurekarpenterv1beta1.AKSNodeClassSpec {
+func aksNodeClassSpec(nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass) azurekarpenterv1beta1.AKSNodeClassSpec {
+	nodeClass = nodeClass.DeepCopy()
+	SetDefaults(nodeClass)
+	spec := nodeClass.Spec
+
 	// Azure rejects securityProfile.encryptionAtHost on subscriptions without the EncryptionAtHost feature
 	// registered, even when it is false, so the field is set only when host encryption is enabled and left
 	// nil otherwise, matching the documented default of "Disabled".
@@ -42,7 +52,7 @@ func aksNodeClassSpec(spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpe
 		// of the drift hash: if it were unset, every update would store the current CRD default, and a changed
 		// default would drift all nodes.
 		ImageFamily:  new(azurekarpenterv1beta1.UbuntuImageFamily),
-		OSDiskSizeGB: new(cmp.Or(spec.OSDiskSizeGiB, DefaultOSDiskSizeGiB)),
+		OSDiskSizeGB: new(spec.OSDiskSizeGiB),
 		Tags:         spec.Tags,
 		MaxPods:      lo.EmptyableToPtr(spec.Kubelet.MaxPods),
 		Security:     security,

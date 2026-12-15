@@ -339,7 +339,7 @@ func TestReconcileEC2NodeClassUpgradePause(t *testing.T) {
 			if tc.userDataSecret == nil {
 				tc.userDataSecret = userDataSecret
 			}
-			desired := EC2NodeClassSpec(context.Background(), tc.openshiftEC2NodeClass, tc.hcp)
+			desired := ec2NodeClassSpec(context.Background(), tc.openshiftEC2NodeClass, tc.hcp)
 			err := reconcileEC2NodeClassRelease(context.Background(), &desired, tc.ec2NodeClass.Spec, tc.openshiftEC2NodeClass, tc.hcp, tc.userDataSecret)
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(desired.UserData).To(Equal(tc.expectedUserData))

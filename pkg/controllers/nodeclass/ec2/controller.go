@@ -197,7 +197,7 @@ func (r *EC2NodeClassReconciler) reconcileEC2NodeClass(ctx context.Context, node
 	ec2NodeClass.Name = nodeClass.Name
 	op, err := controllerutil.CreateOrUpdate(ctx, r.hostedClient, ec2NodeClass, func() error {
 		current := ec2NodeClass.Spec
-		ec2NodeClass.Spec = EC2NodeClassSpec(ctx, nodeClass, hcp)
+		ec2NodeClass.Spec = ec2NodeClassSpec(ctx, nodeClass, hcp)
 		if err := reconcileEC2NodeClassRelease(ctx, &ec2NodeClass.Spec, current, nodeClass, hcp, userDataSecret); err != nil {
 			return err
 		}

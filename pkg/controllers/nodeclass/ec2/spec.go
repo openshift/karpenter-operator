@@ -21,13 +21,40 @@ import (
 	"github.com/samber/lo"
 )
 
-// DefaultRootVolumeSizeGiB matches the root volume size of HCP NodePools provisioned with the HCP CLI.
+// defaultRootVolumeSizeGiB matches the root volume size of HCP NodePools provisioned with the HCP CLI.
 // https://github.com/openshift/hypershift/blob/8be1d9c6f8f79106444e48f2b7d0069b942ba0d7/cmd/nodepool/aws/create.go#L30
-const DefaultRootVolumeSizeGiB int64 = 120
+const defaultRootVolumeSizeGiB int64 = 120
 
-// EC2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
+// SetDefaults fills in the values applied when an OpenshiftEC2NodeClass leaves them unset.
+func SetDefaults(nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, infraID string) {
+	if len(nodeClass.Spec.BlockDeviceMappings) == 0 {
+		nodeClass.Spec.BlockDeviceMappings = []openshiftkarpenterv1.BlockDeviceMapping{{
+			DeviceName: "/dev/xvda",
+			EBS: openshiftkarpenterv1.BlockDevice{
+				VolumeSizeGiB: defaultRootVolumeSizeGiB,
+				VolumeType:    openshiftkarpenterv1.VolumeTypeGP3,
+				Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
+			},
+		}}
+	}
+	if nodeClass.Spec.SubnetSelectorTerms == nil {
+		nodeClass.Spec.SubnetSelectorTerms = []openshiftkarpenterv1.SubnetSelectorTerm{{
+			Tags: DefaultSubnetSelectorTags(infraID),
+		}}
+	}
+	if nodeClass.Spec.SecurityGroupSelectorTerms == nil {
+		nodeClass.Spec.SecurityGroupSelectorTerms = []openshiftkarpenterv1.SecurityGroupSelectorTerm{{
+			Tags: DefaultSecurityGroupSelectorTags(infraID),
+		}}
+	}
+}
+
+// ec2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
 // The AMIs and user data are left unset; they come from the ignition pipeline.
-func EC2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
+func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
+	nodeClass = nodeClass.DeepCopy()
+	SetDefaults(nodeClass, hcp.Spec.InfraID)
+
 	spec := awskarpenterv1.EC2NodeClassSpec{
 		AMIFamily:                        new("Custom"),
 		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(nodeClass.Spec),
@@ -51,42 +78,19 @@ func EC2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.Opens
 		spec.InstanceProfile = new(instanceProfile)
 	}
 
-	if spec.BlockDeviceMappings == nil {
-		spec.BlockDeviceMappings = []*awskarpenterv1.BlockDeviceMapping{{
-			DeviceName: new("/dev/xvda"),
-			EBS: &awskarpenterv1.BlockDevice{
-				VolumeSize: new(resource.MustParse(fmt.Sprintf("%dGi", DefaultRootVolumeSizeGiB))),
-				VolumeType: new("gp3"),
-				Encrypted:  new(true),
-			},
-		}}
+	for _, term := range nodeClass.Spec.SubnetSelectorTerms {
+		spec.SubnetSelectorTerms = append(spec.SubnetSelectorTerms, awskarpenterv1.SubnetSelectorTerm{
+			Tags: term.Tags,
+			ID:   term.ID,
+		})
 	}
 
-	if nodeClass.Spec.SubnetSelectorTerms == nil {
-		spec.SubnetSelectorTerms = []awskarpenterv1.SubnetSelectorTerm{{
-			Tags: DefaultSubnetSelectorTags(hcp.Spec.InfraID),
-		}}
-	} else {
-		for _, term := range nodeClass.Spec.SubnetSelectorTerms {
-			spec.SubnetSelectorTerms = append(spec.SubnetSelectorTerms, awskarpenterv1.SubnetSelectorTerm{
-				Tags: term.Tags,
-				ID:   term.ID,
-			})
-		}
-	}
-
-	if nodeClass.Spec.SecurityGroupSelectorTerms == nil {
-		spec.SecurityGroupSelectorTerms = []awskarpenterv1.SecurityGroupSelectorTerm{{
-			Tags: DefaultSecurityGroupSelectorTags(hcp.Spec.InfraID),
-		}}
-	} else {
-		for _, term := range nodeClass.Spec.SecurityGroupSelectorTerms {
-			spec.SecurityGroupSelectorTerms = append(spec.SecurityGroupSelectorTerms, awskarpenterv1.SecurityGroupSelectorTerm{
-				Tags: term.Tags,
-				ID:   term.ID,
-				Name: term.Name,
-			})
-		}
+	for _, term := range nodeClass.Spec.SecurityGroupSelectorTerms {
+		spec.SecurityGroupSelectorTerms = append(spec.SecurityGroupSelectorTerms, awskarpenterv1.SecurityGroupSelectorTerm{
+			Tags: term.Tags,
+			ID:   term.ID,
+			Name: term.Name,
+		})
 	}
 
 	return spec
