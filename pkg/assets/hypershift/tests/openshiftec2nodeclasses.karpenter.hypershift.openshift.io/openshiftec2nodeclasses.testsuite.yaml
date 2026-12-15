@@ -4,6 +4,19 @@ crdName: openshiftec2nodeclasses.karpenter.hypershift.openshift.io
 version: v1
 tests:
   onCreate:
+  # --- spec validation ---
+  - name: When spec is omitted, it should pass
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+
+  - name: When spec is empty, it should fail
+    initial: |
+      apiVersion: karpenter.hypershift.openshift.io/v1
+      kind: OpenshiftEC2NodeClass
+      spec: {}
+    expectedError: "should have at least 1 properties"
+
   # --- SubnetSelectorTerms validation ---
   - name: When subnetSelectorTerms is empty, it should fail
     initial: |

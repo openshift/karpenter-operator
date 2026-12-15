@@ -279,8 +279,10 @@ type OpenshiftEC2NodeClassSpec struct {
 	// +optional
 	Version string `json:"version,omitempty"`
 
-	// kubelet configures kubelet settings for nodes provisioned by this NodeClass.
-	// These settings are injected into the node's ignition configuration via MachineConfig.
+	// kubelet configures the kubelet of the nodes. The settings are delivered through the nodes' ignition configuration.
+	// When omitted, the OpenShift defaults are used. When set, at least one setting must be set.
+	// +kubebuilder:validation:Type=object
+	// +kubebuilder:validation:MinProperties=1
 	// +optional
 	Kubelet KubeletConfiguration `json:"kubelet,omitzero"`
 
@@ -704,8 +706,9 @@ type OpenshiftEC2NodeClass struct {
 	// +optional
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	// spec defines the desired state of the OpenshiftEC2NodeClass.
-	// +required
+	// spec defines how the nodes are launched.
+	// When omitted, the platform defaults of all fields are used. When set, at least one field must be set.
+	// +optional
 	Spec OpenshiftEC2NodeClassSpec `json:"spec,omitzero"`
 
 	// status defines the observed state of the OpenshiftEC2NodeClass.
