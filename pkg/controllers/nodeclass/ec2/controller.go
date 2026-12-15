@@ -254,6 +254,7 @@ func (r *EC2NodeClassReconciler) reconcileStatus(ctx context.Context, ec2NodeCla
 			OwnerID:               cr.OwnerID,
 			ReservationType:       upstreamReservationType(cr.ReservationType),
 			State:                 upstreamReservationState(cr.State),
+			Interruptible:         cr.Interruptible,
 		}
 		if cr.EndTime != nil {
 			resolved.EndTime = *cr.EndTime

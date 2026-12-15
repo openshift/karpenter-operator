@@ -221,14 +221,15 @@ func karpenterDetailedMonitoringFromNodeClassSpec(spec openshiftkarpenterv1.Open
 
 func karpenterBlockDeviceFromBlockDevice(bd openshiftkarpenterv1.BlockDevice) *awskarpenterv1.BlockDevice {
 	return &awskarpenterv1.BlockDevice{
-		DeleteOnTermination: deleteOnTerminationToBool(bd.DeleteOnTermination),
-		Encrypted:           encryptionStateToBool(bd.Encrypted),
-		IOPS:                bd.IOPS,
-		KMSKeyID:            ptrIfNonEmpty(bd.KMSKeyID),
-		SnapshotID:          ptrIfNonEmpty(bd.SnapshotID),
-		Throughput:          bd.Throughput,
-		VolumeSize:          volumeSizeGiBToQuantity(bd.VolumeSizeGiB),
-		VolumeType:          volumeTypeToKarpenter(bd.VolumeType),
+		DeleteOnTermination:      deleteOnTerminationToBool(bd.DeleteOnTermination),
+		Encrypted:                encryptionStateToBool(bd.Encrypted),
+		IOPS:                     bd.IOPS,
+		KMSKeyID:                 ptrIfNonEmpty(bd.KMSKeyID),
+		SnapshotID:               ptrIfNonEmpty(bd.SnapshotID),
+		Throughput:               bd.Throughput,
+		VolumeSize:               volumeSizeGiBToQuantity(bd.VolumeSizeGiB),
+		VolumeType:               volumeTypeToKarpenter(bd.VolumeType),
+		VolumeInitializationRate: bd.VolumeInitializationRate,
 	}
 }
 
