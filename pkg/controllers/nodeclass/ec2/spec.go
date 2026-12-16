@@ -21,26 +21,53 @@ import (
 	"github.com/samber/lo"
 )
 
-// defaultRootVolumeSize is 120Gi because HCP NodePools provisioned with HCP CLI are set with 120Gi root volume by default.
+// defaultRootVolumeSizeGiB matches the root volume size of HCP NodePools provisioned with the HCP CLI.
 // https://github.com/openshift/hypershift/blob/8be1d9c6f8f79106444e48f2b7d0069b942ba0d7/cmd/nodepool/aws/create.go#L30
-const defaultRootVolumeSize = "120Gi"
+const defaultRootVolumeSizeGiB int64 = 120
+
+// SetDefaults fills in the values applied when an OpenshiftEC2NodeClass spec leaves them unset.
+func SetDefaults(spec *openshiftkarpenterv1.OpenshiftEC2NodeClassSpec, infraID string) {
+	if len(spec.BlockDeviceMappings) == 0 {
+		spec.BlockDeviceMappings = []openshiftkarpenterv1.BlockDeviceMapping{{
+			DeviceName: "/dev/xvda",
+			EBS: openshiftkarpenterv1.BlockDevice{
+				VolumeSizeGiB: defaultRootVolumeSizeGiB,
+				VolumeType:    openshiftkarpenterv1.VolumeTypeGP3,
+				Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
+			},
+		}}
+	}
+	if spec.SubnetSelectorTerms == nil {
+		spec.SubnetSelectorTerms = []openshiftkarpenterv1.SubnetSelectorTerm{{
+			Tags: DefaultSubnetSelectorTags(infraID),
+		}}
+	}
+	if spec.SecurityGroupSelectorTerms == nil {
+		spec.SecurityGroupSelectorTerms = []openshiftkarpenterv1.SecurityGroupSelectorTerm{{
+			Tags: DefaultSecurityGroupSelectorTags(infraID),
+		}}
+	}
+}
 
 // ec2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
 // The AMIs and user data are left unset; they come from the ignition pipeline.
 func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
+	defaultedSpec := *nodeClass.Spec.DeepCopy()
+	SetDefaults(&defaultedSpec, hcp.Spec.InfraID)
+
 	spec := awskarpenterv1.EC2NodeClassSpec{
 		AMIFamily:                        new("Custom"),
-		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(nodeClass.Spec),
+		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(defaultedSpec),
 		Tags:                             mergeEC2NodeClassTags(ctx, nodeClass, hcp),
-		DetailedMonitoring:               karpenterDetailedMonitoringFromNodeClassSpec(nodeClass.Spec),
-		BlockDeviceMappings:              karpenterBlockDeviceMappingFromNodeClassSpec(nodeClass.Spec),
-		InstanceStorePolicy:              karpenterInstanceStorePolicyFromNodeClassSpec(nodeClass.Spec),
-		MetadataOptions:                  karpenterMetadataOptionsFromNodeClassSpec(nodeClass.Spec),
-		CapacityReservationSelectorTerms: karpenterCapacityReservationSelectorTermsFromNodeClassSpec(nodeClass.Spec),
-		Kubelet:                          karpenterKubeletConfigurationFromNodeClassSpec(nodeClass.Spec),
+		DetailedMonitoring:               karpenterDetailedMonitoringFromNodeClassSpec(defaultedSpec),
+		BlockDeviceMappings:              karpenterBlockDeviceMappingFromNodeClassSpec(defaultedSpec),
+		InstanceStorePolicy:              karpenterInstanceStorePolicyFromNodeClassSpec(defaultedSpec),
+		MetadataOptions:                  karpenterMetadataOptionsFromNodeClassSpec(defaultedSpec),
+		CapacityReservationSelectorTerms: karpenterCapacityReservationSelectorTermsFromNodeClassSpec(defaultedSpec),
+		Kubelet:                          karpenterKubeletConfigurationFromNodeClassSpec(defaultedSpec),
 	}
 
-	if policy := nodeClass.Spec.CPUOptions.NestedVirtualization; policy != "" {
+	if policy := defaultedSpec.CPUOptions.NestedVirtualization; policy != "" {
 		spec.CPUOptions = &awskarpenterv1.CPUOptions{
 			NestedVirtualization: new(strings.ToLower(string(policy))),
 		}
@@ -51,42 +78,19 @@ func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.Opens
 		spec.InstanceProfile = new(instanceProfile)
 	}
 
-	if spec.BlockDeviceMappings == nil {
-		spec.BlockDeviceMappings = []*awskarpenterv1.BlockDeviceMapping{{
-			DeviceName: new("/dev/xvda"),
-			EBS: &awskarpenterv1.BlockDevice{
-				VolumeSize: new(resource.MustParse(defaultRootVolumeSize)),
-				VolumeType: new("gp3"),
-				Encrypted:  new(true),
-			},
-		}}
+	for _, term := range defaultedSpec.SubnetSelectorTerms {
+		spec.SubnetSelectorTerms = append(spec.SubnetSelectorTerms, awskarpenterv1.SubnetSelectorTerm{
+			Tags: term.Tags,
+			ID:   term.ID,
+		})
 	}
 
-	if nodeClass.Spec.SubnetSelectorTerms == nil {
-		spec.SubnetSelectorTerms = []awskarpenterv1.SubnetSelectorTerm{{
-			Tags: DefaultSubnetSelectorTags(hcp.Spec.InfraID),
-		}}
-	} else {
-		for _, term := range nodeClass.Spec.SubnetSelectorTerms {
-			spec.SubnetSelectorTerms = append(spec.SubnetSelectorTerms, awskarpenterv1.SubnetSelectorTerm{
-				Tags: term.Tags,
-				ID:   term.ID,
-			})
-		}
-	}
-
-	if nodeClass.Spec.SecurityGroupSelectorTerms == nil {
-		spec.SecurityGroupSelectorTerms = []awskarpenterv1.SecurityGroupSelectorTerm{{
-			Tags: DefaultSecurityGroupSelectorTags(hcp.Spec.InfraID),
-		}}
-	} else {
-		for _, term := range nodeClass.Spec.SecurityGroupSelectorTerms {
-			spec.SecurityGroupSelectorTerms = append(spec.SecurityGroupSelectorTerms, awskarpenterv1.SecurityGroupSelectorTerm{
-				Tags: term.Tags,
-				ID:   term.ID,
-				Name: term.Name,
-			})
-		}
+	for _, term := range defaultedSpec.SecurityGroupSelectorTerms {
+		spec.SecurityGroupSelectorTerms = append(spec.SecurityGroupSelectorTerms, awskarpenterv1.SecurityGroupSelectorTerm{
+			Tags: term.Tags,
+			ID:   term.ID,
+			Name: term.Name,
+		})
 	}
 
 	return spec

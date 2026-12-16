@@ -50,18 +50,8 @@ func (hcpEC2NodeClassProvider) DefaultNodeClass(infraID string) (client.Object, 
 		nodeClass.Labels = map[string]string{
 			"app.kubernetes.io/managed-by": "karpenter-operator",
 		}
-		nodeClass.Spec = openshiftkarpenterv1.OpenshiftEC2NodeClassSpec{
-			SubnetSelectorTerms: []openshiftkarpenterv1.SubnetSelectorTerm{
-				{
-					Tags: ec2nodeclass.DefaultSubnetSelectorTags(infraID),
-				},
-			},
-			SecurityGroupSelectorTerms: []openshiftkarpenterv1.SecurityGroupSelectorTerm{
-				{
-					Tags: ec2nodeclass.DefaultSecurityGroupSelectorTags(infraID),
-				},
-			},
-		}
+		nodeClass.Spec = openshiftkarpenterv1.OpenshiftEC2NodeClassSpec{}
+		ec2nodeclass.SetDefaults(&nodeClass.Spec, infraID)
 		return nil
 	}
 	return nodeClass, mutate, nil

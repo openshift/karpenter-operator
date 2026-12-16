@@ -46,6 +46,14 @@ func TestDefaultNodeClass(t *testing.T) {
 	g.Expect(nodeClass.Spec.SecurityGroupSelectorTerms).To(Equal([]openshiftkarpenterv1.SecurityGroupSelectorTerm{{
 		Tags: map[string]string{"karpenter.sh/discovery": "test-infra"},
 	}}))
+	g.Expect(nodeClass.Spec.BlockDeviceMappings).To(Equal([]openshiftkarpenterv1.BlockDeviceMapping{{
+		DeviceName: "/dev/xvda",
+		EBS: openshiftkarpenterv1.BlockDevice{
+			VolumeSizeGiB: 120,
+			VolumeType:    openshiftkarpenterv1.VolumeTypeGP3,
+			Encrypted:     openshiftkarpenterv1.EncryptionStateEncrypted,
+		},
+	}}))
 }
 
 func TestNodeClassVAPController(t *testing.T) {

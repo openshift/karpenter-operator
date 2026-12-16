@@ -43,6 +43,7 @@ func TestDefaultNodeClass(t *testing.T) {
 			"app.kubernetes.io/managed-by": "karpenter-operator",
 		}))
 		g.Expect(nodeClass.Spec.VNETSubnetID).To(Equal(testVnetSubnetID))
+		g.Expect(nodeClass.Spec.OSDiskSizeGiB).To(Equal(int32(120)))
 	})
 
 	t.Run("When default NodeClass has overrides, it should restore to default values", func(t *testing.T) {
@@ -70,6 +71,7 @@ func TestDefaultNodeClass(t *testing.T) {
 			"app.kubernetes.io/managed-by": "karpenter-operator",
 		}))
 		g.Expect(nodeClass.Spec.VNETSubnetID).To(Equal(testVnetSubnetID))
+		g.Expect(nodeClass.Spec.OSDiskSizeGiB).To(Equal(int32(120)))
 	})
 }
 
