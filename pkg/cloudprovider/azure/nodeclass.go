@@ -47,7 +47,7 @@ func (p hcpAzureNodeClassProvider) DefaultNodeClass(_ string) (client.Object, co
 		nodeClass.Spec = openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{
 			VNETSubnetID: p.vnetSubnetID,
 		}
-		azurenodeclass.SetDefaults(nodeClass)
+		azurenodeclass.SetDefaults(&nodeClass.Spec)
 
 		return nil
 	}

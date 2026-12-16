@@ -24,19 +24,18 @@ const (
 	marketplaceVersionAnnotation   = "hypershift.openshift.io/azure-marketplace-version"
 )
 
-// SetDefaults fills in the values applied when an OpenShiftAzureNodeClass leaves them unset.
-func SetDefaults(nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass) {
-	if nodeClass.Spec.OSDiskSizeGiB == 0 {
-		nodeClass.Spec.OSDiskSizeGiB = defaultOSDiskSizeGiB
+// SetDefaults fills in the values applied when an OpenShiftAzureNodeClass spec leaves them unset.
+func SetDefaults(spec *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec) {
+	if spec.OSDiskSizeGiB == 0 {
+		spec.OSDiskSizeGiB = defaultOSDiskSizeGiB
 	}
 }
 
 // aksNodeClassSpec returns the AKSNodeClass spec for an OpenShiftAzureNodeClass.
 // The Marketplace image and user data are left unset; they come from the ignition pipeline.
 func aksNodeClassSpec(nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass) azurekarpenterv1beta1.AKSNodeClassSpec {
-	nodeClass = nodeClass.DeepCopy()
-	SetDefaults(nodeClass)
-	spec := nodeClass.Spec
+	spec := *nodeClass.Spec.DeepCopy()
+	SetDefaults(&spec)
 
 	// Azure rejects securityProfile.encryptionAtHost on subscriptions without the EncryptionAtHost feature
 	// registered, even when it is false, so the field is set only when host encryption is enabled and left

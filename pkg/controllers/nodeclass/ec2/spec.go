@@ -25,10 +25,10 @@ import (
 // https://github.com/openshift/hypershift/blob/8be1d9c6f8f79106444e48f2b7d0069b942ba0d7/cmd/nodepool/aws/create.go#L30
 const defaultRootVolumeSizeGiB int64 = 120
 
-// SetDefaults fills in the values applied when an OpenshiftEC2NodeClass leaves them unset.
-func SetDefaults(nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, infraID string) {
-	if len(nodeClass.Spec.BlockDeviceMappings) == 0 {
-		nodeClass.Spec.BlockDeviceMappings = []openshiftkarpenterv1.BlockDeviceMapping{{
+// SetDefaults fills in the values applied when an OpenshiftEC2NodeClass spec leaves them unset.
+func SetDefaults(spec *openshiftkarpenterv1.OpenshiftEC2NodeClassSpec, infraID string) {
+	if len(spec.BlockDeviceMappings) == 0 {
+		spec.BlockDeviceMappings = []openshiftkarpenterv1.BlockDeviceMapping{{
 			DeviceName: "/dev/xvda",
 			EBS: openshiftkarpenterv1.BlockDevice{
 				VolumeSizeGiB: defaultRootVolumeSizeGiB,
@@ -37,13 +37,13 @@ func SetDefaults(nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, infraID 
 			},
 		}}
 	}
-	if nodeClass.Spec.SubnetSelectorTerms == nil {
-		nodeClass.Spec.SubnetSelectorTerms = []openshiftkarpenterv1.SubnetSelectorTerm{{
+	if spec.SubnetSelectorTerms == nil {
+		spec.SubnetSelectorTerms = []openshiftkarpenterv1.SubnetSelectorTerm{{
 			Tags: DefaultSubnetSelectorTags(infraID),
 		}}
 	}
-	if nodeClass.Spec.SecurityGroupSelectorTerms == nil {
-		nodeClass.Spec.SecurityGroupSelectorTerms = []openshiftkarpenterv1.SecurityGroupSelectorTerm{{
+	if spec.SecurityGroupSelectorTerms == nil {
+		spec.SecurityGroupSelectorTerms = []openshiftkarpenterv1.SecurityGroupSelectorTerm{{
 			Tags: DefaultSecurityGroupSelectorTags(infraID),
 		}}
 	}
@@ -52,22 +52,22 @@ func SetDefaults(nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, infraID 
 // ec2NodeClassSpec returns the EC2NodeClass spec for an OpenshiftEC2NodeClass.
 // The AMIs and user data are left unset; they come from the ignition pipeline.
 func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.OpenshiftEC2NodeClass, hcp *hyperv1beta1.HostedControlPlane) awskarpenterv1.EC2NodeClassSpec {
-	nodeClass = nodeClass.DeepCopy()
-	SetDefaults(nodeClass, hcp.Spec.InfraID)
+	defaultedSpec := *nodeClass.Spec.DeepCopy()
+	SetDefaults(&defaultedSpec, hcp.Spec.InfraID)
 
 	spec := awskarpenterv1.EC2NodeClassSpec{
 		AMIFamily:                        new("Custom"),
-		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(nodeClass.Spec),
+		AssociatePublicIPAddress:         karpenterAssociatePublicIPAddressFromNodeClassSpec(defaultedSpec),
 		Tags:                             mergeEC2NodeClassTags(ctx, nodeClass, hcp),
-		DetailedMonitoring:               karpenterDetailedMonitoringFromNodeClassSpec(nodeClass.Spec),
-		BlockDeviceMappings:              karpenterBlockDeviceMappingFromNodeClassSpec(nodeClass.Spec),
-		InstanceStorePolicy:              karpenterInstanceStorePolicyFromNodeClassSpec(nodeClass.Spec),
-		MetadataOptions:                  karpenterMetadataOptionsFromNodeClassSpec(nodeClass.Spec),
-		CapacityReservationSelectorTerms: karpenterCapacityReservationSelectorTermsFromNodeClassSpec(nodeClass.Spec),
-		Kubelet:                          karpenterKubeletConfigurationFromNodeClassSpec(nodeClass.Spec),
+		DetailedMonitoring:               karpenterDetailedMonitoringFromNodeClassSpec(defaultedSpec),
+		BlockDeviceMappings:              karpenterBlockDeviceMappingFromNodeClassSpec(defaultedSpec),
+		InstanceStorePolicy:              karpenterInstanceStorePolicyFromNodeClassSpec(defaultedSpec),
+		MetadataOptions:                  karpenterMetadataOptionsFromNodeClassSpec(defaultedSpec),
+		CapacityReservationSelectorTerms: karpenterCapacityReservationSelectorTermsFromNodeClassSpec(defaultedSpec),
+		Kubelet:                          karpenterKubeletConfigurationFromNodeClassSpec(defaultedSpec),
 	}
 
-	if policy := nodeClass.Spec.CPUOptions.NestedVirtualization; policy != "" {
+	if policy := defaultedSpec.CPUOptions.NestedVirtualization; policy != "" {
 		spec.CPUOptions = &awskarpenterv1.CPUOptions{
 			NestedVirtualization: new(strings.ToLower(string(policy))),
 		}
@@ -78,14 +78,14 @@ func ec2NodeClassSpec(ctx context.Context, nodeClass *openshiftkarpenterv1.Opens
 		spec.InstanceProfile = new(instanceProfile)
 	}
 
-	for _, term := range nodeClass.Spec.SubnetSelectorTerms {
+	for _, term := range defaultedSpec.SubnetSelectorTerms {
 		spec.SubnetSelectorTerms = append(spec.SubnetSelectorTerms, awskarpenterv1.SubnetSelectorTerm{
 			Tags: term.Tags,
 			ID:   term.ID,
 		})
 	}
 
-	for _, term := range nodeClass.Spec.SecurityGroupSelectorTerms {
+	for _, term := range defaultedSpec.SecurityGroupSelectorTerms {
 		spec.SecurityGroupSelectorTerms = append(spec.SecurityGroupSelectorTerms, awskarpenterv1.SecurityGroupSelectorTerm{
 			Tags: term.Tags,
 			ID:   term.ID,
