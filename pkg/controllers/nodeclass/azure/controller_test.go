@@ -40,13 +40,9 @@ const (
 	userData421RotatedToken = `{"ignition":{"config":{"merge":[{"source":"https://ignition-server.clusters-example.svc/ignition","httpHeaders":[{"name":"Authorization","value":"Bearer YTdjOTJlNGI="},{"name":"NodePool","value":"clusters-example/default-karpenter"},{"name":"TargetConfigVersionHash","value":"3f1c9a2b"}]}]},"version":"3.2.0"}}`
 	userData422             = `{"ignition":{"config":{"merge":[{"source":"https://ignition-server.clusters-example.svc/ignition","httpHeaders":[{"name":"Authorization","value":"Bearer OWMzZTgxMGE="},{"name":"NodePool","value":"clusters-example/default-karpenter"},{"name":"TargetConfigVersionHash","value":"7d0e4c6f"}]}]},"version":"3.2.0"}}`
 
-	marketplaceImageURN421 = "azureopenshift:aro4:aro_421:9.6.20251015"
-	marketplaceImageURN422 = "azureopenshift:aro4:aro_422:9.6.20260212"
-)
-
-var (
-	marketplaceImage421 = &azurekarpenterv1beta1.MarketplaceImage{Publisher: "azureopenshift", Offer: "aro4", SKU: "aro_421", Version: "9.6.20251015"}
-	marketplaceImage422 = &azurekarpenterv1beta1.MarketplaceImage{Publisher: "azureopenshift", Offer: "aro4", SKU: "aro_422", Version: "9.6.20260212"}
+	marketplaceImageURN421      = "azureopenshift:aro4:aro_421:9.6.20251015"
+	marketplaceImageURN421ARM64 = "azureopenshift:aro4:aro_421-arm:9.6.20251016"
+	marketplaceImageURN422      = "azureopenshift:aro4:aro_422:9.6.20260212"
 )
 
 func TestNodeClassControllerReconcile(t *testing.T) {
@@ -171,7 +167,7 @@ func TestNodeClassControllerReconcile(t *testing.T) {
 				WithObjects(tc.objects...).
 				WithStatusSubresource(&openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass{}, &azurekarpenterv1beta1.AKSNodeClass{}).
 				Build()
-			c := newTestController(hostedClient, stableHCP(), newUserDataSecret(userData421, marketplaceImage421))
+			c := newTestController(hostedClient, stableHCP(), newUserDataSecret(userData421, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN421}))
 
 			_, err := c.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKey{Name: nodeClassName}})
 			g.Expect(err).NotTo(HaveOccurred())
@@ -194,7 +190,7 @@ func TestNodeClassControllerReconcileSpecChanges(t *testing.T) {
 		).
 		WithStatusSubresource(&openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass{}, &azurekarpenterv1beta1.AKSNodeClass{}).
 		Build()
-	c := newTestController(hostedClient, stableHCP(), newUserDataSecret(userData421, marketplaceImage421))
+	c := newTestController(hostedClient, stableHCP(), newUserDataSecret(userData421, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN421}))
 
 	_, err := c.Reconcile(t.Context(), ctrl.Request{NamespacedName: client.ObjectKey{Name: nodeClassName}})
 	g.Expect(err).NotTo(HaveOccurred())
@@ -220,27 +216,27 @@ func TestNodeClassControllerReconcileUserDataSecret(t *testing.T) {
 		"When the control plane upgrade has completed, it should apply the user data Secret": {
 			aksNodeClass:          newAKSNodeClass(userData421, []string{marketplaceImageURN421}),
 			hcp:                   upgradedHCP(),
-			userDataSecret:        newUserDataSecret(userData422, marketplaceImage422),
+			userDataSecret:        newUserDataSecret(userData422, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN422}),
 			wantMarketplaceImages: []string{marketplaceImageURN422},
 			wantUserData:          new(userData422),
 		},
 		"When the control plane is upgrading and the NodeClass has no version, it should keep the current userData and image": {
 			aksNodeClass:          newAKSNodeClass(userData421, []string{marketplaceImageURN421}),
 			hcp:                   upgradingHCP(),
-			userDataSecret:        newUserDataSecret(userData422, marketplaceImage422),
+			userDataSecret:        newUserDataSecret(userData422, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN422}),
 			wantMarketplaceImages: []string{marketplaceImageURN421},
 			wantUserData:          new(userData421),
 		},
 		"When the control plane is upgrading and the AKSNodeClass is new, it should apply the user data Secret": {
 			hcp:                   upgradingHCP(),
-			userDataSecret:        newUserDataSecret(userData421, marketplaceImage421),
+			userDataSecret:        newUserDataSecret(userData421, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN421}),
 			wantMarketplaceImages: []string{marketplaceImageURN421},
 			wantUserData:          new(userData421),
 		},
 		"When the control plane is upgrading and the NodeClass has a version, it should apply the user data Secret": {
 			aksNodeClass:          newAKSNodeClass(userData421, []string{marketplaceImageURN421}),
 			hcp:                   upgradingHCP(),
-			userDataSecret:        newUserDataSecret(userData421RotatedToken, marketplaceImage421),
+			userDataSecret:        newUserDataSecret(userData421RotatedToken, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN421}),
 			version:               "4.21.10",
 			wantMarketplaceImages: []string{marketplaceImageURN421},
 			wantUserData:          new(userData421RotatedToken),
@@ -281,7 +277,7 @@ func TestNodeClassControllerReconcileWithoutManagementObjects(t *testing.T) {
 		objects []client.Object
 	}{
 		"When the HostedControlPlane does not exist, it should not change the AKSNodeClass": {
-			objects: []client.Object{newUserDataSecret(userData422, marketplaceImage422)},
+			objects: []client.Object{newUserDataSecret(userData422, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN422})},
 		},
 		"When the user data Secret does not exist, it should not change the AKSNodeClass": {
 			objects: []client.Object{upgradedHCP()},
@@ -390,7 +386,14 @@ func newAKSNodeClass(userData string, marketplaceImages []string) *azurekarpente
 }
 
 // newUserDataSecret returns the user data Secret that the ignition pipeline generates for the NodeClass.
-func newUserDataSecret(userData string, marketplaceImage *azurekarpenterv1beta1.MarketplaceImage) *corev1.Secret {
+func newUserDataSecret(userData string, marketplaceAnnotations map[string]string) *corev1.Secret {
+	annotations := map[string]string{
+		openshiftkarpenterv1.TokenSecretNodePoolAnnotation: hcpNamespace + "/default-karpenter",
+	}
+	for key, value := range marketplaceAnnotations {
+		annotations[key] = value
+	}
+
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      "user-data-default-karpenter-a1b2c3d4",
@@ -398,13 +401,7 @@ func newUserDataSecret(userData string, marketplaceImage *azurekarpenterv1beta1.
 			Labels: map[string]string{
 				openshiftkarpenterv1.ManagedByKarpenterLabel: "true",
 			},
-			Annotations: map[string]string{
-				openshiftkarpenterv1.TokenSecretNodePoolAnnotation:    hcpNamespace + "/default-karpenter",
-				"hypershift.openshift.io/azure-marketplace-publisher": marketplaceImage.Publisher,
-				"hypershift.openshift.io/azure-marketplace-offer":     marketplaceImage.Offer,
-				"hypershift.openshift.io/azure-marketplace-sku":       marketplaceImage.SKU,
-				"hypershift.openshift.io/azure-marketplace-version":   marketplaceImage.Version,
-			},
+			Annotations: annotations,
 		},
 		Data: map[string][]byte{"value": []byte(userData)},
 	}

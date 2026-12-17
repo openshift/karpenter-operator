@@ -84,37 +84,41 @@ func TestAKSNodeClassSpec(t *testing.T) {
 
 func TestReconcileAKSNodeClassReleaseMarketplaceImages(t *testing.T) {
 	tests := map[string]struct {
-		onlyARM64  bool
-		wantImages []string
-		wantError  string
+		marketplaceAnnotations map[string]string
+		wantImages             []string
+		wantError              string
 	}{
-		"When amd64 and arm64 marketplace annotations exist, it should use only amd64": {
-			wantImages: []string{"azureopenshift:aro4:aro_421:9.6.20251015"},
+		"When only the amd64 Marketplace image URN exists, it should use it": {
+			marketplaceAnnotations: map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN421},
+			wantImages:             []string{marketplaceImageURN421},
 		},
-		"When only arm64 marketplace annotations exist, it should reject the missing amd64 publisher": {
-			onlyARM64: true,
-			wantError: "hypershift.openshift.io/azure-marketplace-publisher",
+		"When only the arm64 Marketplace image URN exists, it should use it": {
+			marketplaceAnnotations: map[string]string{marketplaceImageARM64URNAnnotation: marketplaceImageURN421ARM64},
+			wantImages:             []string{marketplaceImageURN421ARM64},
+		},
+		"When amd64 and arm64 Marketplace image URNs exist, it should use both in architecture order": {
+			marketplaceAnnotations: map[string]string{
+				marketplaceImageAMD64URNAnnotation: marketplaceImageURN421,
+				marketplaceImageARM64URNAnnotation: marketplaceImageURN421ARM64,
+			},
+			wantImages: []string{marketplaceImageURN421, marketplaceImageURN421ARM64},
+		},
+		"When Marketplace image URNs are missing, it should return an error": {
+			wantError: "has no Azure Marketplace image URN annotations",
+		},
+		"When Marketplace image URNs are empty, it should return an error": {
+			marketplaceAnnotations: map[string]string{
+				marketplaceImageAMD64URNAnnotation: "",
+				marketplaceImageARM64URNAnnotation: "",
+			},
+			wantError: "has no Azure Marketplace image URN annotations",
 		},
 	}
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			g := NewWithT(t)
-			secret := newUserDataSecret(userData421, marketplaceImage421)
-			secret.Annotations["hypershift.openshift.io/azure-marketplace-publisher-arm64"] = "azureopenshift"
-			secret.Annotations["hypershift.openshift.io/azure-marketplace-offer-arm64"] = "aro4"
-			secret.Annotations["hypershift.openshift.io/azure-marketplace-sku-arm64"] = "aro_421-arm"
-			secret.Annotations["hypershift.openshift.io/azure-marketplace-version-arm64"] = "9.6.20251016"
-			if tc.onlyARM64 {
-				for _, annotation := range []string{
-					marketplacePublisherAnnotation,
-					marketplaceOfferAnnotation,
-					marketplaceSKUAnnotation,
-					marketplaceVersionAnnotation,
-				} {
-					delete(secret.Annotations, annotation)
-				}
-			}
+			secret := newUserDataSecret(userData421, tc.marketplaceAnnotations)
 
 			desired := azurekarpenterv1beta1.AKSNodeClassSpec{}
 			err := reconcileAKSNodeClassRelease(&desired, azurekarpenterv1beta1.AKSNodeClassSpec{}, newNodeClass(), stableHCP(), secret)
@@ -124,67 +128,6 @@ func TestReconcileAKSNodeClassReleaseMarketplaceImages(t *testing.T) {
 			}
 			g.Expect(err).NotTo(HaveOccurred())
 			g.Expect(desired.MarketplaceImages).To(Equal(tc.wantImages))
-		})
-	}
-}
-
-func TestReconcileAKSNodeClassReleaseInvalidMarketplaceAnnotations(t *testing.T) {
-	tests := map[string]struct {
-		annotation string
-		missing    bool
-		wantError  string
-	}{
-		"When the publisher annotation is missing, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-publisher",
-			missing:    true,
-			wantError:  "hypershift.openshift.io/azure-marketplace-publisher",
-		},
-		"When the publisher annotation is empty, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-publisher",
-			wantError:  "hypershift.openshift.io/azure-marketplace-publisher",
-		},
-		"When the offer annotation is missing, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-offer",
-			missing:    true,
-			wantError:  "hypershift.openshift.io/azure-marketplace-offer",
-		},
-		"When the offer annotation is empty, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-offer",
-			wantError:  "hypershift.openshift.io/azure-marketplace-offer",
-		},
-		"When the SKU annotation is missing, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-sku",
-			missing:    true,
-			wantError:  "hypershift.openshift.io/azure-marketplace-sku",
-		},
-		"When the SKU annotation is empty, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-sku",
-			wantError:  "hypershift.openshift.io/azure-marketplace-sku",
-		},
-		"When the version annotation is missing, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-version",
-			missing:    true,
-			wantError:  "hypershift.openshift.io/azure-marketplace-version",
-		},
-		"When the version annotation is empty, it should return an error identifying it": {
-			annotation: "hypershift.openshift.io/azure-marketplace-version",
-			wantError:  "hypershift.openshift.io/azure-marketplace-version",
-		},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			g := NewWithT(t)
-			userDataSecret := newUserDataSecret(userData421, marketplaceImage421)
-			if tc.missing {
-				delete(userDataSecret.Annotations, tc.annotation)
-			} else {
-				userDataSecret.Annotations[tc.annotation] = ""
-			}
-
-			desired := azurekarpenterv1beta1.AKSNodeClassSpec{}
-			err := reconcileAKSNodeClassRelease(&desired, azurekarpenterv1beta1.AKSNodeClassSpec{}, newNodeClass(), stableHCP(), userDataSecret)
-			g.Expect(err).To(MatchError(ContainSubstring(tc.wantError)))
 		})
 	}
 }
@@ -232,15 +175,15 @@ func TestReconcileAKSNodeClassReleaseUpgradePreservation(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			g := NewWithT(t)
-			userDataSecret := newUserDataSecret(userData422, marketplaceImage422)
-			delete(userDataSecret.Annotations, "hypershift.openshift.io/azure-marketplace-sku")
+			userDataSecret := newUserDataSecret(userData422, map[string]string{marketplaceImageAMD64URNAnnotation: marketplaceImageURN422})
+			delete(userDataSecret.Annotations, marketplaceImageAMD64URNAnnotation)
 			nodeClass := newNodeClass()
 			nodeClass.Spec.Version = tc.version
 
 			got := aksNodeClassSpec(nodeClass.Spec)
 			err := reconcileAKSNodeClassRelease(&got, tc.current, nodeClass, tc.hcp, userDataSecret)
 			if tc.wantError {
-				g.Expect(err).To(MatchError(ContainSubstring("hypershift.openshift.io/azure-marketplace-sku")))
+				g.Expect(err).To(MatchError(ContainSubstring("has no Azure Marketplace image URN annotations")))
 				return
 			}
 			g.Expect(err).NotTo(HaveOccurred())
