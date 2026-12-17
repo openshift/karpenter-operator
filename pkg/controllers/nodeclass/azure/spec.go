@@ -19,10 +19,8 @@ import (
 const defaultOSDiskSizeGiB int32 = 120
 
 const (
-	marketplacePublisherAnnotation = "hypershift.openshift.io/azure-marketplace-publisher"
-	marketplaceOfferAnnotation     = "hypershift.openshift.io/azure-marketplace-offer"
-	marketplaceSKUAnnotation       = "hypershift.openshift.io/azure-marketplace-sku"
-	marketplaceVersionAnnotation   = "hypershift.openshift.io/azure-marketplace-version"
+	marketplaceImageAMD64URNAnnotation = "azure-marketplace-image-urn.karpenter.hypershift.openshift.io/amd64"
+	marketplaceImageARM64URNAnnotation = "azure-marketplace-image-urn.karpenter.hypershift.openshift.io/arm64"
 )
 
 // aksNodeClassSpec returns the AKSNodeClass spec for an OpenShiftAzureNodeClass.
@@ -70,25 +68,17 @@ func reconcileAKSNodeClassRelease(desired *azurekarpenterv1beta1.AKSNodeClassSpe
 	return nil
 }
 
-// marketplaceImagesFromUserDataSecret returns the Azure Marketplace image URN from the annotations of the user data Secret.
-// Only the unsuffixed amd64 keys are read; further image metadata changes are tracked in AUTOSCALE-1084.
+// marketplaceImagesFromUserDataSecret returns the Azure Marketplace image URNs from the user data Secret.
 func marketplaceImagesFromUserDataSecret(secret *corev1.Secret) ([]string, error) {
-	for _, annotation := range []string{
-		marketplacePublisherAnnotation,
-		marketplaceOfferAnnotation,
-		marketplaceSKUAnnotation,
-		marketplaceVersionAnnotation,
-	} {
-		if secret.Annotations[annotation] == "" {
-			return nil, fmt.Errorf("user data secret %s/%s has missing or empty annotation %q", secret.Namespace, secret.Name, annotation)
+	marketplaceImages := []string{}
+	for _, annotation := range []string{marketplaceImageAMD64URNAnnotation, marketplaceImageARM64URNAnnotation} {
+		if urn := secret.Annotations[annotation]; urn != "" {
+			marketplaceImages = append(marketplaceImages, urn)
 		}
 	}
+	if len(marketplaceImages) == 0 {
+		return nil, fmt.Errorf("user data secret %s/%s has no Azure Marketplace image URN annotations", secret.Namespace, secret.Name)
+	}
 
-	// TODO(LucasAndFlores): This formatting should be removed after we merge AUTOSCALE-1084 in hypershift.
-	return []string{fmt.Sprintf("%s:%s:%s:%s",
-		secret.Annotations[marketplacePublisherAnnotation],
-		secret.Annotations[marketplaceOfferAnnotation],
-		secret.Annotations[marketplaceSKUAnnotation],
-		secret.Annotations[marketplaceVersionAnnotation],
-	)}, nil
+	return marketplaceImages, nil
 }
