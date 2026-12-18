@@ -11,17 +11,17 @@ import (
 	hyperv1beta1 "github.com/openshift/hypershift/api/hypershift/v1beta1"
 
 	azurekarpenterv1beta1 "github.com/Azure/karpenter-provider-azure/pkg/apis/v1beta1"
+	azureac "github.com/Azure/karpenter-provider-azure/pkg/client/applyconfiguration/apis/v1beta1"
 )
 
 func TestAKSNodeClassSpec(t *testing.T) {
 	tests := map[string]struct {
 		spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec
-		want azurekarpenterv1beta1.AKSNodeClassSpec
+		want azureac.AKSNodeClassSpecApplyConfiguration
 	}{
-		"When the spec is empty, it should set the platform defaults for the image family and OS disk size": {
+		"When the spec is empty, it should use the default OS disk size": {
 			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{},
-			want: azurekarpenterv1beta1.AKSNodeClassSpec{
-				ImageFamily:  new("Ubuntu"),
+			want: azureac.AKSNodeClassSpecApplyConfiguration{
 				OSDiskSizeGB: new(int32(120)),
 			},
 		},
@@ -38,13 +38,12 @@ func TestAKSNodeClassSpec(t *testing.T) {
 				},
 				Version: "4.21.3",
 			},
-			want: azurekarpenterv1beta1.AKSNodeClassSpec{
+			want: azureac.AKSNodeClassSpecApplyConfiguration{
 				VNETSubnetID: new("/subscriptions/0a8b5c3e-6f1d-4b2a-9c7e-2d4f8a1b3c5e/resourceGroups/example-rg/providers/Microsoft.Network/virtualNetworks/example-vnet/subnets/example-subnet"),
-				ImageFamily:  new("Ubuntu"),
 				OSDiskSizeGB: new(int32(256)),
 				Tags:         map[string]string{"cost-center": "platform"},
 				MaxPods:      new(int32(110)),
-				Security: &azurekarpenterv1beta1.Security{
+				Security: &azureac.SecurityApplyConfiguration{
 					EncryptionAtHost: new(true),
 				},
 			},
@@ -57,8 +56,7 @@ func TestAKSNodeClassSpec(t *testing.T) {
 					},
 				},
 			},
-			want: azurekarpenterv1beta1.AKSNodeClassSpec{
-				ImageFamily:  new("Ubuntu"),
+			want: azureac.AKSNodeClassSpecApplyConfiguration{
 				OSDiskSizeGB: new(int32(120)),
 			},
 		},
@@ -66,8 +64,7 @@ func TestAKSNodeClassSpec(t *testing.T) {
 			spec: openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec{
 				Kubelet: openshiftkarpenterv1.KubeletConfiguration{PodsPerCore: 10},
 			},
-			want: azurekarpenterv1beta1.AKSNodeClassSpec{
-				ImageFamily:  new("Ubuntu"),
+			want: azureac.AKSNodeClassSpecApplyConfiguration{
 				OSDiskSizeGB: new(int32(120)),
 			},
 		},
@@ -116,7 +113,7 @@ func TestReconcileAKSNodeClassReleaseMarketplaceImages(t *testing.T) {
 				}
 			}
 
-			desired := azurekarpenterv1beta1.AKSNodeClassSpec{}
+			desired := azureac.AKSNodeClassSpecApplyConfiguration{}
 			err := reconcileAKSNodeClassRelease(&desired, azurekarpenterv1beta1.AKSNodeClassSpec{}, newNodeClass(), stableHCP(), secret)
 			if tc.wantError != "" {
 				g.Expect(err).To(MatchError(ContainSubstring(tc.wantError)))
@@ -182,7 +179,7 @@ func TestReconcileAKSNodeClassReleaseInvalidMarketplaceAnnotations(t *testing.T)
 				userDataSecret.Annotations[tc.annotation] = ""
 			}
 
-			desired := azurekarpenterv1beta1.AKSNodeClassSpec{}
+			desired := azureac.AKSNodeClassSpecApplyConfiguration{}
 			err := reconcileAKSNodeClassRelease(&desired, azurekarpenterv1beta1.AKSNodeClassSpec{}, newNodeClass(), stableHCP(), userDataSecret)
 			g.Expect(err).To(MatchError(ContainSubstring(tc.wantError)))
 		})

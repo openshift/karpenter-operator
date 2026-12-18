@@ -25,6 +25,7 @@ import (
 )
 
 //go:generate controller-gen crd object:headerFile="../../hack/boilerplate.go.txt" paths="./..." output:crd:artifacts:config=crds
+//go:generate ../../openshift/generate-applyconfigurations.sh
 var (
 	Group = "karpenter.azure.com"
 	//CompatibilityGroup = "compatibility." + Group

@@ -7,6 +7,7 @@ import (
 
 	openshiftkarpenterv1alpha1 "github.com/openshift/karpenter-operator/api/karpenter/v1alpha1"
 	nodeclassstatus "github.com/openshift/karpenter-operator/pkg/controllers/nodeclass/status"
+	"github.com/openshift/karpenter-operator/pkg/fieldmanager"
 	"github.com/openshift/karpenter-operator/pkg/hypershift"
 
 	hyperv1beta1 "github.com/openshift/hypershift/api/hypershift/v1beta1"
@@ -14,6 +15,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metaac "k8s.io/client-go/applyconfigurations/meta/v1"
 
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
@@ -28,6 +31,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/source"
 
 	azurekarpenterv1beta1 "github.com/Azure/karpenter-provider-azure/pkg/apis/v1beta1"
+	azureac "github.com/Azure/karpenter-provider-azure/pkg/client/applyconfiguration/apis/v1beta1"
 )
 
 const finalizer = "hypershift.openshift.io/azure-nodeclass-finalizer"
@@ -131,40 +135,35 @@ func (c *NodeClassController) Reconcile(ctx context.Context, req ctrl.Request) (
 		return ctrl.Result{}, err
 	}
 
-	aksNodeClass, err := c.reconcileAKSNodeClass(ctx, nodeClass, hcp, userDataSecret)
-	if err != nil {
+	aksNodeClass := &azurekarpenterv1beta1.AKSNodeClass{ObjectMeta: metav1.ObjectMeta{Name: nodeClass.Name}}
+	// Read the current spec to preserve user data and images for unpinned
+	// NodeClasses during control plane upgrades.
+	if err := c.hostedClient.Get(ctx, client.ObjectKeyFromObject(aksNodeClass), aksNodeClass); client.IgnoreNotFound(err) != nil {
+		return ctrl.Result{}, fmt.Errorf("getting AKSNodeClass: %w", err)
+	}
+	if err := c.reconcileAKSNodeClass(ctx, nodeClass, aksNodeClass, hcp, userDataSecret); err != nil {
 		return ctrl.Result{}, err
 	}
 
-	if err := c.reconcileStatus(ctx, nodeClass, aksNodeClass); err != nil {
-		return ctrl.Result{}, err
-	}
-	return ctrl.Result{}, nil
+	// The AKSNodeClass watch requeues reconciliation when the provider updates status.
+	return ctrl.Result{}, c.reconcileStatus(ctx, nodeClass, aksNodeClass)
 }
 
-// reconcileAKSNodeClass creates or updates the AKSNodeClass of the OpenShiftAzureNodeClass with the user data and image
-// of the user data Secret.
-func (c *NodeClassController) reconcileAKSNodeClass(ctx context.Context, nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass, hcp *hyperv1beta1.HostedControlPlane, userDataSecret *corev1.Secret) (*azurekarpenterv1beta1.AKSNodeClass, error) {
-	aksNodeClass := &azurekarpenterv1beta1.AKSNodeClass{}
-	aksNodeClass.Name = nodeClass.Name
-	op, err := controllerutil.CreateOrUpdate(ctx, c.hostedClient, aksNodeClass, func() error {
-		desired := aksNodeClassSpec(nodeClass.Spec)
-		if err := reconcileAKSNodeClassRelease(&desired, aksNodeClass.Spec, nodeClass, hcp, userDataSecret); err != nil {
-			return err
-		}
-		aksNodeClass.Spec = desired
-		return controllerutil.SetControllerReference(nodeClass, aksNodeClass, c.hostedClient.Scheme())
-	})
-	if err != nil {
-		return nil, fmt.Errorf("reconciling AKSNodeClass: %w", err)
+// reconcileAKSNodeClass applies the spec managed by the OpenShiftAzureNodeClass controller.
+func (c *NodeClassController) reconcileAKSNodeClass(ctx context.Context, nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass, aksNodeClass *azurekarpenterv1beta1.AKSNodeClass, hcp *hyperv1beta1.HostedControlPlane, userDataSecret *corev1.Secret) error {
+	desired := aksNodeClassSpec(nodeClass.Spec)
+	if err := reconcileAKSNodeClassRelease(&desired, aksNodeClass.Spec, nodeClass, hcp, userDataSecret); err != nil {
+		return err
 	}
-	switch op {
-	case controllerutil.OperationResultCreated:
-		ctrl.LoggerFrom(ctx).Info("Created AKSNodeClass", "aksnodeclass", aksNodeClass.Name)
-	case controllerutil.OperationResultUpdated:
-		ctrl.LoggerFrom(ctx).Info("Updated AKSNodeClass", "aksnodeclass", aksNodeClass.Name)
+	owner := metaac.OwnerReference().
+		WithAPIVersion(openshiftkarpenterv1alpha1.SchemeGroupVersion.String()).
+		WithKind("OpenShiftAzureNodeClass").WithName(nodeClass.Name).WithUID(nodeClass.UID).
+		WithController(true).WithBlockOwnerDeletion(true)
+	applyObject := azureac.AKSNodeClass(nodeClass.Name).WithSpec(&desired).WithOwnerReferences(owner)
+	if err := c.hostedClient.Apply(ctx, applyObject, client.FieldOwner(fieldmanager.KarpenterOperator), client.ForceOwnership); err != nil {
+		return fmt.Errorf("applying AKSNodeClass: %w", err)
 	}
-	return aksNodeClass, nil
+	return nil
 }
 
 func (c *NodeClassController) reconcileStatus(ctx context.Context, nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass, aksNodeClass *azurekarpenterv1beta1.AKSNodeClass) error {

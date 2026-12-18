@@ -1,10 +1,11 @@
 # cel.dev/expr v0.25.2
 ## explicit; go 1.23.0
 cel.dev/expr
-# github.com/Azure/karpenter-provider-azure v0.0.0 => github.com/openshift/Azure-karpenter-provider-azure v0.0.0-20261124163210-e2d382d83c97
+# github.com/Azure/karpenter-provider-azure v0.0.0 => github.com/maxcao13/karpenter-provider-azure v0.0.0-20261218043040-1658ccbfdbaa
 ## explicit; go 1.26.3
 github.com/Azure/karpenter-provider-azure/pkg/apis
 github.com/Azure/karpenter-provider-azure/pkg/apis/v1beta1
+github.com/Azure/karpenter-provider-azure/pkg/client/applyconfiguration/apis/v1beta1
 # github.com/Masterminds/semver/v3 v3.5.0
 ## explicit; go 1.21
 github.com/Masterminds/semver/v3
@@ -1389,6 +1390,6 @@ sigs.k8s.io/structured-merge-diff/v6/value
 ## explicit; go 1.22
 sigs.k8s.io/yaml
 # github.com/aws/karpenter-provider-aws => github.com/openshift/aws-karpenter-provider-aws v0.0.0-20261112094635-8b75b8bea437
-# github.com/Azure/karpenter-provider-azure => github.com/openshift/Azure-karpenter-provider-azure v0.0.0-20261124163210-e2d382d83c97
+# github.com/Azure/karpenter-provider-azure => github.com/maxcao13/karpenter-provider-azure v0.0.0-20261218043040-1658ccbfdbaa
 # sigs.k8s.io/karpenter => github.com/openshift/kubernetes-sigs-karpenter v0.0.0-20261110172752-280f26969b1f
 # github.com/openshift/karpenter-operator/api => ./api

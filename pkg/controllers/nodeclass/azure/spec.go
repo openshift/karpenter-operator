@@ -12,6 +12,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	azurekarpenterv1beta1 "github.com/Azure/karpenter-provider-azure/pkg/apis/v1beta1"
+	azureac "github.com/Azure/karpenter-provider-azure/pkg/client/applyconfiguration/apis/v1beta1"
 	"github.com/samber/lo"
 )
 
@@ -27,21 +28,19 @@ const (
 
 // aksNodeClassSpec returns the AKSNodeClass spec for an OpenShiftAzureNodeClass.
 // The Marketplace image and user data are left unset; they come from the ignition pipeline.
-func aksNodeClassSpec(spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec) azurekarpenterv1beta1.AKSNodeClassSpec {
+func aksNodeClassSpec(spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpec) azureac.AKSNodeClassSpecApplyConfiguration {
 	// Azure rejects securityProfile.encryptionAtHost on subscriptions without the EncryptionAtHost feature
 	// registered, even when it is false, so the field is set only when host encryption is enabled and left
 	// nil otherwise, matching the documented default of "Disabled".
-	var security *azurekarpenterv1beta1.Security
+	var security *azureac.SecurityApplyConfiguration
 	if spec.Security.Encryption.HostEncryption == openshiftkarpenterv1alpha1.AzureHostEncryptionEnabled {
-		security = &azurekarpenterv1beta1.Security{EncryptionAtHost: new(true)}
+		security = azureac.Security().WithEncryptionAtHost(true)
 	}
 
-	return azurekarpenterv1beta1.AKSNodeClassSpec{
+	// Omit CRD defaults from the SSA payload. Apply leaves omitted fields the
+	// operator never owned unchanged, so it doesn't clear and re-default them on each reconcile.
+	return azureac.AKSNodeClassSpecApplyConfiguration{
 		VNETSubnetID: lo.EmptyableToPtr(spec.VNETSubnetID),
-		// The image family doesn't select the image in OpenShift mode. It's set to the CRD default because it's part
-		// of the drift hash: if it were unset, every update would store the current CRD default, and a changed
-		// default would drift all nodes.
-		ImageFamily:  new(azurekarpenterv1beta1.UbuntuImageFamily),
 		OSDiskSizeGB: new(cmp.Or(spec.OSDiskSizeGiB, defaultOSDiskSizeGiB)),
 		Tags:         spec.Tags,
 		MaxPods:      lo.EmptyableToPtr(spec.Kubelet.MaxPods),
@@ -51,7 +50,7 @@ func aksNodeClassSpec(spec openshiftkarpenterv1alpha1.OpenShiftAzureNodeClassSpe
 
 // reconcileAKSNodeClassRelease adds the images and user data from the user data Secret to the desired spec.
 // Unpinned NodeClasses keep their current values while the control plane upgrades.
-func reconcileAKSNodeClassRelease(desired *azurekarpenterv1beta1.AKSNodeClassSpec, current azurekarpenterv1beta1.AKSNodeClassSpec, nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass, hcp *hyperv1beta1.HostedControlPlane, userDataSecret *corev1.Secret) error {
+func reconcileAKSNodeClassRelease(desired *azureac.AKSNodeClassSpecApplyConfiguration, current azurekarpenterv1beta1.AKSNodeClassSpec, nodeClass *openshiftkarpenterv1alpha1.OpenShiftAzureNodeClass, hcp *hyperv1beta1.HostedControlPlane, userDataSecret *corev1.Secret) error {
 	// Unpinned NodeClasses keep their current userData and images while the control plane upgrades.
 	// This also holds back rotated ignition tokens, which is fine: a token is valid for 11h and rotated
 	// after half of that, so a replaced token stays valid for another 5.5h.
