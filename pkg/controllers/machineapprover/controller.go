@@ -74,7 +74,11 @@ func (r *Controller) SetupWithManager(mgr ctrl.Manager) error {
 	r.certClient = certClient.CertificateSigningRequests()
 	r.client = r.hostedCluster.GetClient()
 
-	c, err := controller.New(r.Name(), mgr, controller.Options{Reconciler: r})
+	c, err := controller.New(r.Name(), mgr, controller.Options{
+		Reconciler: r,
+		// A slow call to the cloud provider or the approval API should not block the entire CSR queue.
+		MaxConcurrentReconciles: 5,
+	})
 	if err != nil {
 		return fmt.Errorf("constructing %s controller: %w", r.Name(), err)
 	}
